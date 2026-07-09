@@ -20,7 +20,7 @@ def test_against_figure3():
     rq = 1 * sc.micro
 
     # Position above/below surface
-    x = data1[:,0] * sc.micro
+    x = data1[:, 0] * sc.micro
 
     # Magnetic field @ 1 GHz
     f = 1 * sc.giga
@@ -38,9 +38,9 @@ def test_against_figure3():
     By3 /= By3[0]
 
     # Compare magnetic field values
-    np.testing.assert_almost_equal(data1[:,1], np.abs(By1))
-    np.testing.assert_almost_equal(data2[:,1], np.abs(By2))
-    np.testing.assert_almost_equal(data3[:,1], np.abs(By3))
+    np.testing.assert_almost_equal(data1[:, 1], np.abs(By1))
+    np.testing.assert_almost_equal(data2[:, 1], np.abs(By2))
+    np.testing.assert_almost_equal(data3[:, 1], np.abs(By3))
 
 
 def test_against_figure5_and_6():
@@ -54,36 +54,36 @@ def test_against_figure5_and_6():
     data3 = np.genfromtxt("validation/figure5-6-250nm.csv")
 
     # Frequency (Hz)
-    f = data1[:,0] * sc.giga
+    f = data1[:, 0] * sc.giga
 
     # Surface impedance for 1 μm surface roughness
     rq = 1 * sc.micro
-    zs1, cond1, ur1 = gm.rough_properties(f, rq)
+    zs1, cond1, ur1 = gm.rough_properties(f, rq, sigma0=sigma0)
 
     # Surface impedance for 0.5 μm surface roughness
     rq = 0.5 * sc.micro
-    zs2, cond2, ur2 = gm.rough_properties(f, rq)
+    zs2, cond2, ur2 = gm.rough_properties(f, rq, sigma0=sigma0)
 
     # Surface impedance for 0.25 μm surface roughness
     rq = 0.25 * sc.micro
-    zs3, cond3, ur3 = gm.rough_properties(f, rq)
+    zs3, cond3, ur3 = gm.rough_properties(f, rq, sigma0=sigma0)
 
     # Compare surface resistance
-    np.testing.assert_almost_equal(data1[:,1], zs1.real)
-    np.testing.assert_almost_equal(data2[:,1], zs2.real)
-    np.testing.assert_almost_equal(data3[:,1], zs3.real)
+    np.testing.assert_almost_equal(data1[:, 1], zs1.real)
+    np.testing.assert_almost_equal(data2[:, 1], zs2.real)
+    np.testing.assert_almost_equal(data3[:, 1], zs3.real)
 
     # Compare surface reactance
-    np.testing.assert_almost_equal(data1[:,1], zs1.imag)
-    np.testing.assert_almost_equal(data2[:,1], zs2.imag)
-    np.testing.assert_almost_equal(data3[:,1], zs3.imag)
+    np.testing.assert_almost_equal(data1[:, 2], zs1.imag)
+    np.testing.assert_almost_equal(data2[:, 2], zs2.imag)
+    np.testing.assert_almost_equal(data3[:, 2], zs3.imag)
 
     # Compare conductivity
-    np.testing.assert_almost_equal(data1[:,1], cond1/1e6)
-    np.testing.assert_almost_equal(data2[:,1], cond2/1e6)
-    np.testing.assert_almost_equal(data3[:,1], cond3/1e6)
+    np.testing.assert_almost_equal(data1[:, 3], cond1/1e6)
+    np.testing.assert_almost_equal(data2[:, 3], cond2/1e6)
+    np.testing.assert_almost_equal(data3[:, 3], cond3/1e6)
 
     # Compare permeability
-    np.testing.assert_almost_equal(data1[:,1], ur1)
-    np.testing.assert_almost_equal(data2[:,1], ur2)
-    np.testing.assert_almost_equal(data3[:,1], ur3)
+    np.testing.assert_almost_equal(data1[:, 4], ur1)
+    np.testing.assert_almost_equal(data2[:, 4], ur2)
+    np.testing.assert_almost_equal(data3[:, 4], ur3)
