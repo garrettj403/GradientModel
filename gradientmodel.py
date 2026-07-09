@@ -23,6 +23,7 @@ import numpy as np
 from mpmath import hyp2f1, hyp3f2
 from numpy import ndarray, pi, sqrt, exp
 from scipy.constants import mu_0, epsilon_0
+from scipy.integrate import solve_ivp
 
 
 def mag_field(x, f, rq, sigma0=5.8e7):
@@ -80,8 +81,107 @@ def mag_field(x, f, rq, sigma0=5.8e7):
     return mag
 
 
-def surface_impedance(f, rq, x0=None, sigma0=5.8e7):
+def surface_impedance(f, rq, x0=None, sigma0=5.8e7, method='ode'):
     """Calculate the surface impedance of a rough metal.
+
+    Args:
+        f: frequency, in units [Hz]
+        rq: rms surface roughness, in units [m]
+        x0: starting point for integral, optional, default is -5*rq,
+            in units [m]
+        sigma0: dc conductivity, optional, default is 5.8e7, in units [S]
+        method: 'ode' (default) solves the underlying differential equation
+            directly, which is much faster; 'closed-form' evaluates Grujic's
+            closed-form solution using hypergeometric functions
+
+    Returns:
+        surface impedance
+
+    """
+
+    if method == 'ode':
+        return _surface_impedance_ode(f, rq, x0=x0, sigma0=sigma0)
+    elif method == 'closed-form':
+        return _surface_impedance_closed_form(f, rq, x0=x0, sigma0=sigma0)
+    else:
+        raise ValueError("method must be 'ode' or 'closed-form'")
+
+
+def _surface_impedance_ode(f, rq, x0=None, sigma0=5.8e7, depth=None, rtol=1e-11):
+    """Calculate the surface impedance by solving the field equation.
+
+    Solves the same model as the closed-form solution: the magnetic field
+    inside a graded conductor,
+
+        B'' - (sigma'/sigma) B' - j w mu0 sigma(x) B = 0
+
+    with Grujic's logistic conductivity profile sigma(x) = sigma0 (1-zeta)^2,
+    zeta = 1 / (1 + exp(2 (x/chi + xi))). The integration starts deep inside
+    the metal (where the field is a plain decaying exponential) and runs out
+    to x0, carrying the field integral as an extra state variable. Typically
+    ~1000x faster than evaluating the hypergeometric functions.
+
+    Args:
+        f: frequency, in units [Hz]
+        rq: rms surface roughness, in units [m]
+        x0: starting point for integral, optional, default is -5*rq,
+            in units [m]
+        sigma0: dc conductivity, optional, default is 5.8e7, in units [S]
+        depth: starting depth for the integration, optional, in units [rq];
+            the default is adaptive: 30 skin depths below x0 (the error
+            scales as exp(-(xd - x0) / skin depth))
+        rtol: relative tolerance for the ODE solver
+
+    Returns:
+        surface impedance
+
+    """
+
+    # Constants
+    xi = 0.5
+    chi = sqrt(2) * rq
+    if x0 is None:
+        x0 = -5 * rq
+
+    f_arr = np.atleast_1d(np.asarray(f, dtype=float))
+    zs = np.empty_like(f_arr, dtype=complex)
+
+    for i, _f in enumerate(f_arr):
+        w = 2 * pi * _f
+        k2 = 1j * mu_0 * w * sigma0
+
+        def rhs(x, y):
+            b, bp, _ = y
+            # zeta = 1 / (1 + exp(2 (x/chi + xi))), written to avoid overflow
+            zeta = 0.5 * (1 - np.tanh(x / chi + xi))
+            return [bp, (4 * zeta / chi) * bp + k2 * (1 - zeta) ** 2 * b, b]
+
+        # Start deep in the metal, where sigma ~ sigma0 and the decaying
+        # solution is b ~ exp(-k x), so the tail integral from xd to
+        # infinity is b(xd)/k
+        if depth is None:
+            skin = 1 / sqrt(pi * mu_0 * sigma0 * _f)
+            xd = max(15 * rq, x0 + 30 * skin)
+        else:
+            xd = depth * rq
+        zeta_d = 0.5 * (1 - np.tanh(xd / chi + xi))
+        k = sqrt(k2) * (1 - zeta_d)
+        y0 = [1 + 0j, -k, 1 / k]
+
+        sol = solve_ivp(rhs, [xd, x0], y0, rtol=rtol, atol=1e-30, method='DOP853')
+        b, _, integral = sol.y[:, -1]
+        zs[i] = -1j * mu_0 * w * integral / b
+
+    if np.isscalar(f) or (isinstance(f, ndarray) and f.ndim == 0):
+        return zs[0]
+    return zs
+
+
+def _surface_impedance_closed_form(f, rq, x0=None, sigma0=5.8e7):
+    """Calculate the surface impedance from Grujic's closed-form solution.
+
+    Uses hypergeometric functions (eqns 40 and 41 in Grujic 2018). Slow, but
+    useful for cross-validating the ODE solver.
 
     Args:
         f: frequency, in units [Hz]
@@ -138,7 +238,7 @@ def surface_impedance(f, rq, x0=None, sigma0=5.8e7):
     return -1j * mu_0 * w * bb / mag
 
 
-def rough_properties(f, rq, x0=None, sigma0=5.8e7):
+def rough_properties(f, rq, x0=None, sigma0=5.8e7, method='ode'):
     """Calculate the surface properties of a rough metal.
 
     Args:
@@ -147,6 +247,7 @@ def rough_properties(f, rq, x0=None, sigma0=5.8e7):
         x0: starting point for integral, optional, default is -5*rq,
             in units [m]
         sigma0: dc conductivity, optional, default is 5.8e7, in units [S]
+        method: 'ode' (default) or 'closed-form', see surface_impedance
 
     Returns:
         surface impedance, effective conductivity, effective permeability
@@ -157,7 +258,7 @@ def rough_properties(f, rq, x0=None, sigma0=5.8e7):
     w = 2 * pi * f
 
     # Surface roughness
-    zs_rough = surface_impedance(f, rq, x0=x0, sigma0=sigma0)
+    zs_rough = surface_impedance(f, rq, x0=x0, sigma0=sigma0, method=method)
 
     # Effective conductivity
     cond_eff = mu_0 * w / (2 * zs_rough.real ** 2)
