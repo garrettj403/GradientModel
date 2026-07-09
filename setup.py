@@ -42,7 +42,7 @@ extras = {'tests': test_deps, 'examples': example_deps, }
 
 setup(
     name="gradientmodel",
-    version="0.0.2",
+    version="0.0.3",
     author="John Garrett",
     author_email="garrettj403@gmail.com",
     description="Calculate the surface impedance of a rough metal surface using the Gradient Model (GM)",
