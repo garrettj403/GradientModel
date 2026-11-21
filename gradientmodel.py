@@ -89,7 +89,8 @@ def surface_impedance(f, rq, x0=None, sigma0=5.8e7, method='ode'):
         rq: rms surface roughness, in units [m]
         x0: starting point for integral, optional, default is -5*rq,
             in units [m]
-        sigma0: dc conductivity, optional, default is 5.8e7, in units [S]
+        sigma0: dc conductivity, optional, default is 5.8e7, in units [S];
+            either a scalar or an array with one value per frequency
         method: 'ode' (default) solves the underlying differential equation
             directly, which is much faster; 'closed-form' evaluates Grujic's
             closed-form solution using hypergeometric functions
@@ -126,7 +127,8 @@ def _surface_impedance_ode(f, rq, x0=None, sigma0=5.8e7, depth=None, rtol=1e-11)
         rq: rms surface roughness, in units [m]
         x0: starting point for integral, optional, default is -5*rq,
             in units [m]
-        sigma0: dc conductivity, optional, default is 5.8e7, in units [S]
+        sigma0: dc conductivity, optional, default is 5.8e7, in units [S];
+            either a scalar or an array with one value per frequency
         depth: starting depth for the integration, optional, in units [rq];
             the default is adaptive: 30 skin depths below x0 (the error
             scales as exp(-(xd - x0) / skin depth))
@@ -146,9 +148,13 @@ def _surface_impedance_ode(f, rq, x0=None, sigma0=5.8e7, depth=None, rtol=1e-11)
     f_arr = np.atleast_1d(np.asarray(f, dtype=float))
     zs = np.empty_like(f_arr, dtype=complex)
 
+    # sigma0 may be a scalar or an array with one conductivity per frequency
+    sigma0_arr = _broadcast_sigma0(sigma0, f_arr)
+
     for i, _f in enumerate(f_arr):
+        _sigma0 = sigma0_arr[i]
         w = 2 * pi * _f
-        k2 = 1j * mu_0 * w * sigma0
+        k2 = 1j * mu_0 * w * _sigma0
 
         def rhs(x, y):
             b, bp, _ = y
@@ -160,7 +166,7 @@ def _surface_impedance_ode(f, rq, x0=None, sigma0=5.8e7, depth=None, rtol=1e-11)
         # solution is b ~ exp(-k x), so the tail integral from xd to
         # infinity is b(xd)/k
         if depth is None:
-            skin = 1 / sqrt(pi * mu_0 * sigma0 * _f)
+            skin = 1 / sqrt(pi * mu_0 * _sigma0 * _f)
             xd = max(15 * rq, x0 + 30 * skin)
         else:
             xd = depth * rq
@@ -188,14 +194,13 @@ def _surface_impedance_closed_form(f, rq, x0=None, sigma0=5.8e7):
         rq: rms surface roughness, in units [m]
         x0: starting point for integral, optional, default is -5*rq,
             in units [m]
-        sigma0: dc conductivity, optional, default is 5.8e7, in units [S]
+        sigma0: dc conductivity, optional, default is 5.8e7, in units [S];
+            either a scalar or an array with one value per frequency
 
     Returns:
         surface impedance
 
     """
-
-    f_is_array = isinstance(f, ndarray) and len(f) > 1
 
     # Constants
     xi = 0.5
@@ -203,39 +208,53 @@ def _surface_impedance_closed_form(f, rq, x0=None, sigma0=5.8e7):
     if x0 is None:
         x0 = -5 * rq
 
-    # Angular frequency
-    w = 2 * pi * f
-
-    # Eqns 15 and 21
-    alpha = (1 + 1j) / 2 * rq * sqrt(mu_0 * w * sigma0)
-    beta = 0.5 * (sqrt(1 + 4 * alpha ** 2) - 1)
-
     # Eqn 32
     zeta = 1 / (1 + exp(2 * (x0 / chi + xi)))
 
-    # Magnetic field, mag
-    mag = mag_field(x0, f, rq, sigma0=sigma0)
+    # mpmath isn't vectorized, so evaluate one (f, sigma0) pair at a time
+    f_arr = np.atleast_1d(np.asarray(f, dtype=float))
+    sigma0_arr = _broadcast_sigma0(sigma0, f_arr)
+    zs = np.empty_like(f_arr, dtype=complex)
 
-    # Anti-derivative, bb
-    # Eqn 40 and 41 in Grujic 2018
-    a1 = 1 + alpha - beta
-    a2 = 2 + alpha + beta
-    a3 = alpha
-    b1 = 1 + 2 * alpha
-    b2 = 1 + alpha
-    if f_is_array:
-        f0 = np.empty_like(f, dtype=complex)
-        f1 = np.empty_like(f, dtype=complex)
-        for i in range(len(f)):
-            f1[i] = hyp3f2(a1[i], a2[i], a3[i] + 1, b1[i], b2[i] + 1, zeta)
-            f0[i] = hyp3f2(a1[i], a2[i], a3[i], b1[i], b2[i], zeta)
-        bb = chi / 2 * (zeta ** alpha) * (zeta / (1 + alpha) * f1 - f0 / alpha)
-    else:
+    for i, _f in enumerate(f_arr):
+        _sigma0 = sigma0_arr[i]
+
+        # Angular frequency
+        w = 2 * pi * _f
+
+        # Eqns 15 and 21
+        alpha = (1 + 1j) / 2 * rq * sqrt(mu_0 * w * _sigma0)
+        beta = 0.5 * (sqrt(1 + 4 * alpha ** 2) - 1)
+
+        # Magnetic field, mag
+        mag = mag_field(x0, _f, rq, sigma0=_sigma0)
+
+        # Anti-derivative, bb
+        # Eqn 40 and 41 in Grujic 2018
+        a1 = 1 + alpha - beta
+        a2 = 2 + alpha + beta
+        a3 = alpha
+        b1 = 1 + 2 * alpha
+        b2 = 1 + alpha
         f1 = hyp3f2(a1, a2, a3 + 1, b1, b2 + 1, zeta)
         f0 = hyp3f2(a1, a2, a3, b1, b2, zeta)
         bb = chi / 2 * (zeta ** alpha) * (zeta / (1 + alpha) * f1 - f0 / alpha)
 
-    return -1j * mu_0 * w * bb / mag
+        zs[i] = complex(-1j * mu_0 * w * bb / mag)
+
+    if np.isscalar(f) or (isinstance(f, ndarray) and f.ndim == 0):
+        return zs[0]
+    return zs
+
+
+def _broadcast_sigma0(sigma0, f_arr):
+    """Broadcast sigma0 (scalar, or one value per frequency) to f's shape."""
+
+    sigma0 = np.asarray(sigma0, dtype=float)
+    if sigma0.ndim > 0 and sigma0.shape != f_arr.shape:
+        raise ValueError("sigma0 must be a scalar or an array with one value per frequency "
+                         f"(got shape {sigma0.shape} for {f_arr.size} frequencies)")
+    return np.broadcast_to(sigma0, f_arr.shape)
 
 
 def rough_properties(f, rq, x0=None, sigma0=5.8e7, method='ode'):

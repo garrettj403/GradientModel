@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 import scipy.constants as sc
 
 import gradientmodel as gm
@@ -87,3 +88,65 @@ def test_against_figure5_and_6():
     np.testing.assert_almost_equal(data1[:, 4], ur1)
     np.testing.assert_almost_equal(data2[:, 4], ur2)
     np.testing.assert_almost_equal(data3[:, 4], ur3)
+
+
+def test_ode_matches_closed_form():
+    """The 'ode' and 'closed-form' methods should agree to <1e-7 relative."""
+
+    # Conductivity of copper
+    sigma0 = 5.8e7  # [S/m]
+
+    # A few frequencies (closed-form is ~0.7 s/call, so keep this short)
+    f = np.array([1, 10, 100]) * sc.giga
+    rq = 0.5 * sc.micro
+
+    zs_ode = gm.surface_impedance(f, rq, sigma0=sigma0, method='ode')
+    zs_cf = gm.surface_impedance(f, rq, sigma0=sigma0, method='closed-form')
+
+    np.testing.assert_allclose(zs_ode, zs_cf, rtol=1e-7)
+
+
+def test_ode_array_sigma0():
+    """A constant per-frequency sigma0 array matches a scalar sigma0."""
+
+    sigma0 = 5.8e7  # [S/m]
+    f = np.array([1, 10, 100]) * sc.giga
+    rq = 0.5 * sc.micro
+
+    zs_scalar = gm.surface_impedance(f, rq, sigma0=sigma0, method='ode')
+    zs_array = gm.surface_impedance(f, rq, sigma0=np.full_like(f, sigma0),
+                                    method='ode')
+
+    np.testing.assert_allclose(zs_scalar, zs_array, rtol=1e-12)
+
+
+def test_array_sigma0_closed_form():
+    """Per-frequency sigma0 gives the same result in both methods, and matches
+    evaluating each (f, sigma0) pair separately."""
+
+    f = np.array([1, 10]) * sc.giga
+    sigma0 = np.array([5.8e7, 2e8])  # [S/m]
+    rq = 0.5 * sc.micro
+
+    zs_cf = gm.surface_impedance(f, rq, sigma0=sigma0, method='closed-form')
+    zs_ode = gm.surface_impedance(f, rq, sigma0=sigma0, method='ode')
+    zs_each = [gm.surface_impedance(_f, rq, sigma0=_s, method='ode') for _f, _s in zip(f, sigma0)]
+
+    np.testing.assert_allclose(zs_cf, zs_ode, rtol=1e-7)
+    np.testing.assert_allclose(zs_ode, zs_each, rtol=1e-12)
+
+    # Length-1 arrays should also work
+    zs1 = gm.surface_impedance(f[:1], rq, sigma0=sigma0[:1], method='closed-form')
+    assert zs1.shape == (1,)
+    np.testing.assert_allclose(zs1, zs_cf[:1], rtol=1e-12)
+
+
+def test_array_sigma0_shape_mismatch():
+    """sigma0 arrays that don't match f should raise a clear error."""
+
+    rq = 0.5 * sc.micro
+    for method in ['ode', 'closed-form']:
+        with pytest.raises(ValueError, match="one value per frequency"):
+            gm.surface_impedance(np.array([1e9, 1e10]), rq, sigma0=np.array([1e7, 2e7, 3e7]), method=method)
+        with pytest.raises(ValueError, match="one value per frequency"):
+            gm.surface_impedance(1e9, rq, sigma0=np.array([1e7, 2e7]), method=method)
