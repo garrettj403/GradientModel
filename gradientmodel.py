@@ -265,7 +265,9 @@ def rough_properties(f, rq, x0=None, sigma0=5.8e7, method='ode'):
         rq: rms surface roughness, in units [m]
         x0: starting point for integral, optional, default is -5*rq,
             in units [m]
-        sigma0: dc conductivity, optional, default is 5.8e7, in units [S]
+        sigma0: dc conductivity, optional, default is 5.8e7, in units [S];
+            either a scalar or an array with one value per frequency (e.g.,
+            from anomalous_conductivity)
         method: 'ode' (default) or 'closed-form', see surface_impedance
 
     Returns:
