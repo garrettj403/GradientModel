@@ -150,3 +150,65 @@ def test_array_sigma0_shape_mismatch():
             gm.surface_impedance(np.array([1e9, 1e10]), rq, sigma0=np.array([1e7, 2e7, 3e7]), method=method)
         with pytest.raises(ValueError, match="one value per frequency"):
             gm.surface_impedance(1e9, rq, sigma0=np.array([1e7, 2e7]), method=method)
+
+
+@pytest.mark.parametrize("specularity", ["diffuse", "specular"])
+def test_anomalous_classical_limit(specularity):
+    """Short mean free path should recover the classical surface impedance."""
+
+    f = np.array([1, 10, 100]) * sc.giga
+    sigma0 = 5.8e7  # [S/m]
+    zs_classical = (1 + 1j) * np.sqrt(2 * np.pi * f * sc.mu_0 / (2 * sigma0))
+
+    # Diffuse scattering corrects the classical result at first order in
+    # mfp / skin depth (specular only at second order), so mfp must be tiny
+    mfp = 1e-15  # [m]
+
+    zs = gm.anomalous_surface_impedance(f, sigma0, mfp=mfp, specularity=specularity)
+    np.testing.assert_allclose(zs, zs_classical, rtol=1e-6)
+
+    # ... and the effective conductivity should be the dc conductivity
+    cond = gm.anomalous_conductivity(f, sigma0, mfp=mfp, specularity=specularity)
+    np.testing.assert_allclose(cond, sigma0, rtol=1e-6)
+
+
+def test_anomalous_extreme_limit():
+    """Check the extreme anomalous limit (mfp >> skin depth, no relaxation):
+    the specular closed form, Z_diffuse / Z_specular = 9/8, and Xs/Rs = sqrt(3)."""
+
+    f = 10 * sc.giga
+    w = 2 * np.pi * f
+    sigma0 = 5.8e14  # unphysically pure, to get deep into the limit
+    mfp = gm.RHO_MFP_CU * sigma0
+
+    zs_spec = gm.anomalous_surface_impedance(f, sigma0, specularity='specular', vf=np.inf)
+    zs_diff = gm.anomalous_surface_impedance(f, sigma0, specularity='diffuse', vf=np.inf)
+
+    b = w * sc.mu_0 * sigma0 * 3 * np.pi / (4 * mfp)
+    zs_spec_limit = 4 / (3 * np.sqrt(3)) * 1j * w * sc.mu_0 * (1j * b) ** (-1 / 3)
+
+    np.testing.assert_allclose(zs_spec, zs_spec_limit, rtol=1e-5)
+    np.testing.assert_allclose(zs_diff / zs_spec, 9 / 8, rtol=1e-4)
+    np.testing.assert_allclose(zs_diff.imag / zs_diff.real, np.sqrt(3), rtol=1e-4)
+
+
+def test_anomalous_cryogenic_copper():
+    """RRR = 100 copper at 10 GHz: the anomalous skin effect makes the loss
+    substantially higher than the classical prediction, and sigma_eff can be
+    fed into the Gradient Model."""
+
+    f = np.array([10, 100]) * sc.giga
+    sigma0 = 100 * 5.8e7  # [S/m]
+    rq = 0.1 * sc.micro
+
+    cond_eff = gm.anomalous_conductivity(f, sigma0)
+    assert np.all(cond_eff < sigma0 / 2)
+    assert np.all(np.diff(cond_eff) < 0)  # more anomalous at higher frequency
+
+    zs, cond_rough, _ = gm.rough_properties(f, rq, sigma0=cond_eff)
+    assert np.all(cond_rough < cond_eff)
+
+
+def test_anomalous_bad_specularity():
+    with pytest.raises(ValueError, match="specularity"):
+        gm.anomalous_surface_impedance(1e9, specularity='partial')

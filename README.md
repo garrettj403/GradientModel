@@ -35,6 +35,22 @@ To use these results in HFSS, select `Assign boundary > Impedance...` and then c
    ur:         -3.9840e-23 * Freq^2 + 1.5236e-10 * Freq^1 + 8.0508e+00
 ```
 
+Anomalous Skin Effect
+---------------------
+
+At cryogenic temperatures the electron mean free path can be much longer than the skin depth, and the classical skin effect underestimates the loss. `anomalous_conductivity` uses Reuter-Sondheimer theory to calculate the effective conductivity that reproduces the anomalous surface resistance of a smooth metal, which can then be passed to the Gradient Model as `sigma0` (one value per frequency):
+
+```python
+import numpy as np
+import gradientmodel as gm
+
+f = np.linspace(200e9, 300e9, 101)                         # frequency [Hz]
+cond_eff = gm.anomalous_conductivity(f, sigma0=100 * 5.8e7)  # RRR=100 copper
+zs, cond_rough, ur_eff = gm.rough_properties(f, 100e-9, sigma0=cond_eff)
+```
+
+The mean free path defaults to the value for copper; pass `mfp` (and `vf`, the Fermi velocity) for other metals. This is an approximation: only the surface resistance is matched (in the anomalous regime the surface reactance is larger than the resistance, so `ur_eff` will be off), and the Gradient Model's local conductivity profile isn't strictly valid when the mean free path exceeds the surface roughness.
+
 References
 ----------
 
@@ -47,3 +63,7 @@ Gradient model:
 Closed-form solution:
 
    - D. N. Grujic, “Closed-Form Solution of Rough Conductor Surface Impedance,” IEEE Trans. Microw. Theory Tech., vol. 66, no. 11, pp. 4677–4683, 2018, doi: [10.1109/TMTT.2018.2864586](https://doi.org/10.1109/TMTT.2018.2864586).
+
+Anomalous skin effect:
+
+   - G. E. H. Reuter and E. H. Sondheimer, “The theory of the anomalous skin effect in metals,” Proc. R. Soc. Lond. A, vol. 195, no. 1042, pp. 336–364, 1948, doi: [10.1098/rspa.1948.0123](https://doi.org/10.1098/rspa.1948.0123).

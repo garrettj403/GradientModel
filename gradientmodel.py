@@ -23,7 +23,7 @@ import numpy as np
 from mpmath import hyp2f1, hyp3f2
 from numpy import ndarray, pi, sqrt, exp
 from scipy.constants import mu_0, epsilon_0
-from scipy.integrate import solve_ivp
+from scipy.integrate import quad, solve_ivp
 
 
 def mag_field(x, f, rq, sigma0=5.8e7):
@@ -286,6 +286,168 @@ def rough_properties(f, rq, x0=None, sigma0=5.8e7, method='ode'):
     ur_eff = 2 * sigma0 * zs_rough.imag ** 2 / w / mu_0
 
     return zs_rough, cond_eff, ur_eff
+
+
+# Anomalous skin effect ------------------------------------------------------
+
+# Product of resistivity and electron mean free path for copper, rho * l,
+# in units [ohm m^2]. It is independent of temperature and purity, so
+# l = RHO_MFP_CU * sigma0. Published values range from about 6.6e-16 to
+# 6.9e-16; pass mfp explicitly to use a different value (the anomalous
+# surface resistance only scales as ~l^(1/3), so the spread matters little)
+RHO_MFP_CU = 6.6e-16
+
+# Fermi velocity of copper, in units [m/s]
+VF_CU = 1.57e6
+
+
+def anomalous_surface_impedance(f, sigma0=5.8e7, mfp=None, specularity='diffuse', vf=VF_CU):
+    """Surface impedance of a smooth metal, including the anomalous skin effect.
+
+    Evaluates the Reuter-Sondheimer theory for a free-electron metal, using
+    Chambers' nonlocal conductivity kernel and including the relaxation time
+    tau = mfp / vf (important at cryogenic temperatures and mm-wave
+    frequencies, where omega tau can exceed 1). Reduces to the classical
+    result, (1 + j) sqrt(omega mu0 / (2 sigma0)), when mfp << skin depth.
+
+    References:
+
+       G. E. H. Reuter and E. H. Sondheimer, "The theory of the anomalous
+       skin effect in metals," Proc. R. Soc. Lond. A, vol. 195, pp. 336-364,
+       1948, doi: 10.1098/rspa.1948.0123.
+
+    Args:
+        f: frequency, in units [Hz]
+        sigma0: dc conductivity, optional, default is 5.8e7, in units [S];
+            either a scalar or an array with one value per frequency
+        mfp: electron mean free path, optional, in units [m]; the default
+            is the value for copper, RHO_MFP_CU * sigma0
+        specularity: how electrons scatter off the surface, either
+            'diffuse' (p = 0, the default, appropriate for real surfaces)
+            or 'specular' (p = 1)
+        vf: Fermi velocity, optional, default is the value for copper, in
+            units [m/s]; use np.inf to ignore relaxation effects
+
+    Returns:
+        surface impedance
+
+    """
+
+    if specularity not in ('diffuse', 'specular'):
+        raise ValueError("specularity must be 'diffuse' or 'specular'")
+
+    f_arr = np.atleast_1d(np.asarray(f, dtype=float))
+    sigma0_arr = _broadcast_sigma0(sigma0, f_arr)
+    if mfp is None:
+        mfp_arr = RHO_MFP_CU * sigma0_arr
+    else:
+        mfp_arr = _broadcast_sigma0(mfp, f_arr)
+
+    zs = np.empty_like(f_arr, dtype=complex)
+    for i, _f in enumerate(f_arr):
+        zs[i] = _anomalous_zs(_f, sigma0_arr[i], mfp_arr[i], specularity, vf)
+
+    if np.isscalar(f) or (isinstance(f, ndarray) and f.ndim == 0):
+        return zs[0]
+    return zs
+
+
+def anomalous_conductivity(f, sigma0=5.8e7, mfp=None, specularity='diffuse', vf=VF_CU):
+    """Effective conductivity that reproduces the anomalous surface resistance.
+
+    Returns the conductivity sigma_eff for which a classical conductor has
+    the same surface resistance as anomalous_surface_impedance(), i.e.
+    sigma_eff = omega mu0 / (2 Rs^2). Pass the result as sigma0 to
+    surface_impedance() or rough_properties() to estimate the combined
+    effect of roughness and the anomalous skin effect.
+
+    This is an approximation:
+
+       - Only the surface resistance is matched. In the anomalous regime the
+         surface reactance is larger than the resistance (Xs/Rs -> sqrt(3) in
+         the extreme limit), whereas a classical conductor has Xs = Rs, so
+         the reactance (and the effective permeability from
+         rough_properties()) will be wrong.
+       - The Gradient Model assumes a local conductivity profile, which is
+         not physically meaningful when the mean free path exceeds the
+         roughness, and roughness also changes how electrons scatter off the
+         surface. Treat the combined result as an engineering estimate.
+
+    Args:
+        f: frequency, in units [Hz]
+        sigma0: dc conductivity, optional, default is 5.8e7, in units [S];
+            either a scalar or an array with one value per frequency
+        mfp: electron mean free path, optional, in units [m]; the default
+            is the value for copper, RHO_MFP_CU * sigma0
+        specularity: 'diffuse' (default) or 'specular', see
+            anomalous_surface_impedance
+        vf: Fermi velocity, optional, default is the value for copper, in
+            units [m/s]
+
+    Returns:
+        effective conductivity, in units [S]
+
+    """
+
+    zs = anomalous_surface_impedance(f, sigma0=sigma0, mfp=mfp, specularity=specularity, vf=vf)
+    return 2 * pi * np.asarray(f) * mu_0 / (2 * zs.real ** 2)
+
+
+def _chambers_kernel(z):
+    """Normalized nonlocal conductivity, sigma(k) / sigma0, with z = k * mfp.
+
+    g(z) = 3 / (2 z^3) [(1 + z^2) arctan(z) - z], which is 1 at z = 0 and
+    3 pi / (4 z) for z >> 1. Uses the Taylor series for small |z| to avoid
+    cancellation.
+
+    """
+
+    if abs(z) < 0.1:
+        # g(z) = sum_n (-1)^(n+1) 3 z^(2n-2) / (4 n^2 - 1)
+        return sum((-1) ** (n + 1) * 3 * z ** (2 * n - 2) / (4 * n ** 2 - 1) for n in range(1, 8))
+    return 3 / (2 * z ** 3) * ((1 + z ** 2) * np.arctan(z) - z)
+
+
+def _anomalous_zs(f, sigma0, mfp, specularity, vf):
+    """Reuter-Sondheimer surface impedance at a single frequency."""
+
+    w = 2 * pi * f
+
+    # Relaxation: sigma0 -> sigma0 / (1 + j w tau), mfp -> mfp / (1 + j w tau)
+    relax = 1 + 1j * w * mfp / vf
+    k2_0 = 1j * w * mu_0 * sigma0 / relax  # classical k^2 at k = 0
+    mfp_c = mfp / relax
+
+    def kk(k):
+        # j w mu0 sigma(k)
+        return k2_0 * _chambers_kernel(k * mfp_c)
+
+    if specularity == 'specular':
+        # Z = (2 j w mu0 / pi) int_0^inf dk / (k^2 + j w mu0 sigma(k))
+        def integrand(k):
+            return 1 / (k ** 2 + kk(k))
+    else:
+        # Z = pi j w mu0 / int_0^inf ln(1 + j w mu0 sigma(k) / k^2) dk
+        def integrand(k):
+            return np.log1p(kk(k) / k ** 2)
+
+    # Integrate over u = ln(k), which handles the wide range of scales
+    # (1/skin depth and 1/mfp can differ by many orders of magnitude)
+    k_skin = abs(sqrt(k2_0))
+    k_mfp = 1 / mfp
+    u_lo = np.log(1e-8 * min(k_skin, k_mfp))
+    u_hi = np.log(1e8 * max(k_skin, k_mfp))
+    points = sorted([np.log(k_skin), np.log(k_mfp)])
+
+    def part(fn):
+        return quad(lambda u: fn(integrand(exp(u)) * exp(u)), u_lo, u_hi,
+                    points=points, limit=500, epsabs=0, epsrel=1e-10)[0]
+
+    integral = part(np.real) + 1j * part(np.imag)
+
+    if specularity == 'specular':
+        return 2j * w * mu_0 / pi * integral
+    return 1j * pi * w * mu_0 / integral
 
 
 # Waveguide loss -------------------------------------------------------------

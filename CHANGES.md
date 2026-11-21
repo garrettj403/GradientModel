@@ -1,3 +1,19 @@
+v0.0.4 (unreleased)
+===================
+
+- gradientmodel:
+   - ``sigma0`` can be an array with one conductivity per frequency, in
+     both the ``'ode'`` and ``'closed-form'`` methods
+   - add ``anomalous_surface_impedance`` and ``anomalous_conductivity``
+     (Reuter-Sondheimer theory, diffuse or specular scattering, including
+     relaxation) to estimate the anomalous skin effect at cryogenic
+     temperatures; the effective conductivity can be passed as ``sigma0``
+   - fix closed-form method crashing for length-1 frequency arrays
+   - raise a clear error when ``sigma0`` doesn't match the frequency array
+- tests:
+   - add tests for array ``sigma0`` and the anomalous skin effect
+     (classical and extreme anomalous limits)
+
 v0.0.3 (Jul 8, 2026)
 ====================
 
