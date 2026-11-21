@@ -69,25 +69,28 @@ def test_against_figure5_and_6():
     rq = 0.25 * sc.micro
     zs3, cond3, ur3 = gm.rough_properties(f, rq, sigma0=sigma0)
 
+    # Compare to within 1e-7 relative (the ODE solver's documented agreement
+    # with the closed form; absolute decimals are too strict for ur ~ 1000)
+
     # Compare surface resistance
-    np.testing.assert_almost_equal(data1[:, 1], zs1.real)
-    np.testing.assert_almost_equal(data2[:, 1], zs2.real)
-    np.testing.assert_almost_equal(data3[:, 1], zs3.real)
+    np.testing.assert_allclose(data1[:, 1], zs1.real, rtol=1e-7)
+    np.testing.assert_allclose(data2[:, 1], zs2.real, rtol=1e-7)
+    np.testing.assert_allclose(data3[:, 1], zs3.real, rtol=1e-7)
 
     # Compare surface reactance
-    np.testing.assert_almost_equal(data1[:, 2], zs1.imag)
-    np.testing.assert_almost_equal(data2[:, 2], zs2.imag)
-    np.testing.assert_almost_equal(data3[:, 2], zs3.imag)
+    np.testing.assert_allclose(data1[:, 2], zs1.imag, rtol=1e-7)
+    np.testing.assert_allclose(data2[:, 2], zs2.imag, rtol=1e-7)
+    np.testing.assert_allclose(data3[:, 2], zs3.imag, rtol=1e-7)
 
     # Compare conductivity
-    np.testing.assert_almost_equal(data1[:, 3], cond1/1e6)
-    np.testing.assert_almost_equal(data2[:, 3], cond2/1e6)
-    np.testing.assert_almost_equal(data3[:, 3], cond3/1e6)
+    np.testing.assert_allclose(data1[:, 3], cond1/1e6, rtol=1e-7)
+    np.testing.assert_allclose(data2[:, 3], cond2/1e6, rtol=1e-7)
+    np.testing.assert_allclose(data3[:, 3], cond3/1e6, rtol=1e-7)
 
     # Compare permeability
-    np.testing.assert_almost_equal(data1[:, 4], ur1)
-    np.testing.assert_almost_equal(data2[:, 4], ur2)
-    np.testing.assert_almost_equal(data3[:, 4], ur3)
+    np.testing.assert_allclose(data1[:, 4], ur1, rtol=1e-7)
+    np.testing.assert_allclose(data2[:, 4], ur2, rtol=1e-7)
+    np.testing.assert_allclose(data3[:, 4], ur3, rtol=1e-7)
 
 
 def test_ode_matches_closed_form():
