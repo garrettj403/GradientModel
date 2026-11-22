@@ -8,6 +8,9 @@ v0.0.4 (unreleased)
      (Reuter-Sondheimer theory, diffuse or specular scattering, including
      relaxation) to estimate the anomalous skin effect at cryogenic
      temperatures; the effective conductivity can be passed as ``sigma0``
+   - document how ``anomalous_conductivity`` compares with the
+     extreme-anomalous estimate of Finger & Kerr (2008) and Garrett & Tong
+     (2022), and with their measurements
    - fix closed-form method crashing for length-1 frequency arrays
    - raise a clear error when ``sigma0`` doesn't match the frequency array
 - tests:

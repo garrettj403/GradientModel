@@ -51,6 +51,8 @@ zs, cond_rough, ur_eff = gm.rough_properties(f, 100e-9, sigma0=cond_eff)
 
 The mean free path defaults to the value for copper; pass `mfp` (and `vf`, the Fermi velocity) for other metals. This is an approximation: only the surface resistance is matched (in the anomalous regime the surface reactance is larger than the resistance, so `ur_eff` will be off), and the Gradient Model's local conductivity profile isn't strictly valid when the mean free path exceeds the surface roughness.
 
+**Comparison with Finger & Kerr (2008) / Garrett & Tong (2022):** these papers use a simpler extreme-anomalous estimate, `sigma_eff = (n^2 e^4 / (pi mu0 m^2 vf^2 f))^(1/3)`, derived from Pippard's "ineffectiveness" argument, which only fixes the result to within a numerical factor. Reuter-Sondheimer theory has the same scaling but gives an effective conductivity ~3.75x higher in the extreme limit (diffuse scattering), i.e., a surface resistance ~1.9x lower. Measurements of machined conductors have so far agreed better with the simpler estimate: Finger & Kerr measured an apparent RRR of 8.3 for machined C101 copper at 6 GHz (DC RRR = 106), compared to 7.9 from their estimate and 23.8 from `anomalous_conductivity` for a smooth surface. Including surface roughness accounts for some or all of this difference (with the Gradient Model, Rq ≈ 200 nm gives an apparent RRR of 7.4), but machining damage near the surface may also lower the conductivity within the skin depth, which neither model includes. In that case `anomalous_conductivity` will underestimate the cryogenic loss.
+
 References
 ----------
 
@@ -67,3 +69,7 @@ Closed-form solution:
 Anomalous skin effect:
 
    - G. E. H. Reuter and E. H. Sondheimer, “The theory of the anomalous skin effect in metals,” Proc. R. Soc. Lond. A, vol. 195, no. 1042, pp. 336–364, 1948, doi: [10.1098/rspa.1948.0123](https://doi.org/10.1098/rspa.1948.0123).
+
+   - R. Finger and A. R. Kerr, “Microwave loss reduction in cryogenically cooled conductors,” J. Infrared Millim. Terahertz Waves, vol. 29, no. 10, pp. 924–932, Oct. 2008, doi: [10.1007/s10762-008-9394-1](https://doi.org/10.1007/s10762-008-9394-1).
+
+   - J. D. Garrett and C.-Y. E. Tong, “Measuring Cryogenic Waveguide Loss in the Terahertz Regime,” IEEE Trans. THz Sci. Technol., vol. 12, no. 3, pp. 293–299, May 2022, doi: [10.1109/TTHZ.2022.3155725](https://doi.org/10.1109/TTHZ.2022.3155725).

@@ -374,6 +374,25 @@ def anomalous_conductivity(f, sigma0=5.8e7, mfp=None, specularity='diffuse', vf=
          not physically meaningful when the mean free path exceeds the
          roughness, and roughness also changes how electrons scatter off the
          surface. Treat the combined result as an engineering estimate.
+       - The extreme-anomalous estimate used by Finger & Kerr (2008) and
+         Garrett & Tong (2022), sigma_eff = (n^2 e^4 / (pi mu0 m^2 vf^2 f))^(1/3),
+         comes from Pippard's "ineffectiveness" argument and has no exact
+         prefactor. In the extreme limit (diffuse), this function returns a
+         value ~3.75x higher, i.e., an Rs ~1.9x lower. Measurements of
+         machined conductors have agreed better with the simpler estimate,
+         probably because of surface roughness (include it with the Gradient
+         Model) and machining damage within the skin depth (not modelled),
+         so this function may underestimate the loss of real surfaces.
+
+    References:
+
+       R. Finger and A. R. Kerr, "Microwave loss reduction in cryogenically
+       cooled conductors," J. Infrared Millim. Terahertz Waves, vol. 29,
+       pp. 924-932, 2008, doi: 10.1007/s10762-008-9394-1.
+
+       J. D. Garrett and C.-Y. E. Tong, "Measuring cryogenic waveguide loss
+       in the terahertz regime," IEEE Trans. THz Sci. Technol., vol. 12,
+       no. 3, pp. 293-299, 2022, doi: 10.1109/TTHZ.2022.3155725.
 
     Args:
         f: frequency, in units [Hz]
