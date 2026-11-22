@@ -22,7 +22,7 @@ This package uses the closed-form solution from:
 import numpy as np
 from mpmath import hyp2f1, hyp3f2
 from numpy import ndarray, pi, sqrt, exp
-from scipy.constants import mu_0, epsilon_0
+from scipy.constants import mu_0, epsilon_0, e, m_e
 from scipy.integrate import quad, solve_ivp
 
 
@@ -302,6 +302,9 @@ RHO_MFP_CU = 6.6e-16
 # Fermi velocity of copper, in units [m/s]
 VF_CU = 1.57e6
 
+# Free electron density of copper, in units [m^-3] (Ashcroft & Mermin)
+NE_CU = 8.47e28
+
 
 def anomalous_surface_impedance(f, sigma0=5.8e7, mfp=None, specularity='diffuse', vf=VF_CU):
     """Surface impedance of a smooth metal, including the anomalous skin effect.
@@ -383,6 +386,7 @@ def anomalous_conductivity(f, sigma0=5.8e7, mfp=None, specularity='diffuse', vf=
          probably because of surface roughness (include it with the Gradient
          Model) and machining damage within the skin depth (not modelled),
          so this function may underestimate the loss of real surfaces.
+         Use pippard_conductivity() for the simpler estimate.
 
     References:
 
@@ -412,6 +416,44 @@ def anomalous_conductivity(f, sigma0=5.8e7, mfp=None, specularity='diffuse', vf=
 
     zs = anomalous_surface_impedance(f, sigma0=sigma0, mfp=mfp, specularity=specularity, vf=vf)
     return 2 * pi * np.asarray(f) * mu_0 / (2 * zs.real ** 2)
+
+
+def pippard_conductivity(f, ne=NE_CU, vf=VF_CU):
+    """Effective conductivity in the extreme anomalous limit (Pippard estimate).
+
+    sigma_eff = (ne^2 e^4 / (pi mu0 m^2 vf^2 f))^(1/3), Eqn 8 in Finger &
+    Kerr (2008) and Eqn 4 in Garrett & Tong (2022). It follows from Pippard's
+    "ineffectiveness" argument (only electrons within the skin depth carry
+    current), which fixes the result only to within a numerical factor, and
+    is independent of the dc conductivity and mean free path. Use it to
+    reproduce the theoretical values in these papers; Reuter-Sondheimer
+    theory (anomalous_conductivity) has the same scaling, but in the extreme
+    limit (diffuse scattering) gives a value
+    (8/3) (3 pi / 4)^(2/3) 2^(-1/3) ~ 3.75x higher.
+
+    References:
+
+       R. Finger and A. R. Kerr, "Microwave loss reduction in cryogenically
+       cooled conductors," J. Infrared Millim. Terahertz Waves, vol. 29,
+       pp. 924-932, 2008, doi: 10.1007/s10762-008-9394-1.
+
+       J. D. Garrett and C.-Y. E. Tong, "Measuring cryogenic waveguide loss
+       in the terahertz regime," IEEE Trans. THz Sci. Technol., vol. 12,
+       no. 3, pp. 293-299, 2022, doi: 10.1109/TTHZ.2022.3155725.
+
+    Args:
+        f: frequency, in units [Hz]
+        ne: free electron density, optional, default is the value for
+            copper, in units [m^-3]
+        vf: Fermi velocity, optional, default is the value for copper, in
+            units [m/s]
+
+    Returns:
+        effective conductivity, in units [S]
+
+    """
+
+    return (ne ** 2 * e ** 4 / (pi * mu_0 * m_e ** 2 * vf ** 2 * np.asarray(f))) ** (1 / 3)
 
 
 def _chambers_kernel(z):

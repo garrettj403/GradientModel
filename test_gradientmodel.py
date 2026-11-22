@@ -195,6 +195,32 @@ def test_anomalous_extreme_limit():
     np.testing.assert_allclose(zs_diff.imag / zs_diff.real, np.sqrt(3), rtol=1e-4)
 
 
+def test_pippard_conductivity():
+    """Check against Finger & Kerr (2008): C101 copper at 6 GHz has
+    sigma_eff = 4.6e8 S/m, i.e., an apparent RRR of 7.9 (sigma300K = 5.85e7)."""
+
+    sigma_eff = gm.pippard_conductivity(6 * sc.giga)
+    np.testing.assert_allclose(sigma_eff, 4.6e8, rtol=0.01)
+    np.testing.assert_allclose(sigma_eff / 5.85e7, 7.9, rtol=0.01)
+
+    # f^(-1/3) scaling and array input
+    f = np.array([1, 8]) * 100 * sc.giga
+    sigma_eff = gm.pippard_conductivity(f)
+    np.testing.assert_allclose(sigma_eff[0] / sigma_eff[1], 2, rtol=1e-12)
+
+
+def test_pippard_vs_reuter_sondheimer():
+    """In the extreme anomalous limit (diffuse, no relaxation), Reuter-Sondheimer
+    gives (8/3) (3 pi / 4)^(2/3) 2^(-1/3) times the Pippard estimate."""
+
+    f = 10 * sc.giga
+    sigma0 = 5.8e14  # unphysically pure, to get deep into the limit
+    mfp = sc.m_e * gm.VF_CU * sigma0 / (gm.NE_CU * sc.e ** 2)  # consistent with NE_CU
+
+    ratio = gm.anomalous_conductivity(f, sigma0, mfp=mfp, vf=np.inf) / gm.pippard_conductivity(f)
+    np.testing.assert_allclose(ratio, 8 / 3 * (3 * np.pi / 4) ** (2 / 3) * 2 ** (-1 / 3), rtol=1e-3)
+
+
 def test_anomalous_cryogenic_copper():
     """RRR = 100 copper at 10 GHz: the anomalous skin effect makes the loss
     substantially higher than the classical prediction, and sigma_eff can be

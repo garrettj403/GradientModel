@@ -11,11 +11,16 @@ v0.0.4 (unreleased)
    - document how ``anomalous_conductivity`` compares with the
      extreme-anomalous estimate of Finger & Kerr (2008) and Garrett & Tong
      (2022), and with their measurements
+   - add ``pippard_conductivity``, the extreme-anomalous estimate used by
+     Finger & Kerr (2008) and Garrett & Tong (2022), to reproduce their
+     theoretical values
    - fix closed-form method crashing for length-1 frequency arrays
    - raise a clear error when ``sigma0`` doesn't match the frequency array
 - tests:
    - add tests for array ``sigma0`` and the anomalous skin effect
      (classical and extreme anomalous limits)
+   - add tests for ``pippard_conductivity`` against Finger & Kerr (2008)
+     and the Reuter-Sondheimer extreme limit
 
 v0.0.3 (Jul 8, 2026)
 ====================
