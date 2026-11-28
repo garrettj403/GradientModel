@@ -21,6 +21,11 @@ v0.0.4 (unreleased)
      (classical and extreme anomalous limits)
    - add tests for ``pippard_conductivity`` against Finger & Kerr (2008)
      and the Reuter-Sondheimer extreme limit
+- examples:
+   - add ``example-anomalous-skin-effect.ipynb``, comparing
+     ``pippard_conductivity`` and ``anomalous_conductivity`` with the
+     Finger & Kerr (2008) and Garrett & Tong (2022) measurements
+- README: add a badge for the tests workflow
 
 v0.0.3 (Jul 8, 2026)
 ====================
