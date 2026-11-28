@@ -23,9 +23,11 @@ Everything lives in `gradientmodel.py` (~500 lines):
 - `pippard_conductivity()` — the cruder extreme-anomalous estimate (Finger & Kerr 2008 Eqn 8 / Garrett & Tong 2022 Eqn 4), kept to reproduce those papers; Reuter-Sondheimer gives ~3.75x higher conductivity in the extreme limit, and both docstrings/README explain the discrepancy with measurements.
 - `waveguide_propagation()` — equivalent-circuit model for rectangular waveguide loss/propagation (from Lomakin 2018).
 
-Conventions: all quantities in SI units (Hz, m, S/m); `sigma0=5.8e7` (copper) is the default conductivity everywhere; in the surface-impedance functions `sigma0` may also be an array with one value per frequency (validated by `_broadcast_sigma0()`), and per-frequency loops over scalar `(f, sigma0)` pairs are the pattern for anything not vectorized.
+Conventions: all quantities in SI units (Hz, m, S/m); `sigma0=5.8e7` (copper) is the default conductivity everywhere, and the anomalous-skin-effect functions likewise default to copper via the module constants `RHO_MFP_CU` (resistivity × mean free path), `VF_CU` and `NE_CU` (pass `mfp`/`vf`/`ne` for other metals); in the surface-impedance functions `sigma0` may also be an array with one value per frequency (validated by `_broadcast_sigma0()`), and per-frequency loops over scalar `(f, sigma0)` pairs are the pattern for anything not vectorized.
 
 `examples/` contains Jupyter notebooks (waveguide examples for WR-28 and WR-3.0, plus a reproduction of Grujic 2018) that generate the PNGs in `examples/results/` and the polynomial fits pasted into the README for HFSS.
+
+`papers/` holds local PDFs of the reference papers (Grujic 2018, Finger & Kerr 2008, Garrett & Tong 2022). It is gitignored, so never commit it; cite the papers in docstrings and the README instead.
 
 ## Releases
 
